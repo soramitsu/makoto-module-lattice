@@ -1,0 +1,15 @@
+[package]
+name = "polynomial-reference"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "reference"
+path = "reference.rs"
+
+[dependencies]
+module-lattice = "=0.2.3"
+hybrid-array = "0.4.8"

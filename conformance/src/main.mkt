@@ -1,0 +1,81 @@
+fn check(width: u8) -> bool
+    uses io
+{
+    let mut values = [0u16; 256];
+    let mut i: usize = 0;
+    while i < 256
+        decreases 256 - i
+    {
+        let a = match read_byte() {
+            Some(v) => v,
+            None => {
+                return false;
+            }
+        };
+        let b = match read_byte() {
+            Some(v) => v,
+            None => {
+                return false;
+            }
+        };
+        values[i] = a as u16 | (b as u16) << 8;
+        i += 1;
+    }
+    let mut packed = [0u8; 519];
+    let n = 32 * width as usize;
+    let ok = polynomial_encoding::encode(&values, width, &mut packed, 7);
+    let mut raw = [0u16; 256];
+    let opened = polynomial_encoding::decode(&packed, 7, width, &mut raw);
+    if !ok || !opened || raw != values {
+        return false;
+    }
+    if width == 12 {
+        let reduced = polynomial_encoding::decode12_mod_q(&packed, 7, &mut raw);
+        if !reduced {
+            return false;
+        }
+    }
+    i = 0;
+    while i < n
+        decreases n - i
+    {
+        print_uint(packed[7 + i] as u64);
+        print_str(" ");
+        i += 1;
+    }
+    i = 0;
+    while i < 256
+        decreases 256 - i
+    {
+        print_uint((raw[i] & 255) as u64);
+        print_str(" ");
+        print_uint((raw[i] >> 8) as u64);
+        print_str(" ");
+        i += 1;
+    }
+    println();
+    true
+}
+
+fn main() -> u8
+    uses io
+{
+    let mut width = read_byte();
+    let mut limit: usize = 2048;
+    while width != None && limit > 0
+        decreases limit
+    {
+        let bits = match width {
+            Some(v) => v,
+            None => {
+                return 1;
+            }
+        };
+        if !check(bits) {
+            return 1;
+        }
+        width = read_byte();
+        limit -= 1;
+    }
+    if width == None { 0 } else { 1 }
+}

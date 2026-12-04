@@ -1,0 +1,12 @@
+/// Pack 256 coefficients into 32*width little-endian bytes at the given
+/// offset. Widths 1..16 are supported. Reject oversized coefficients and
+/// short buffers before writing anything.
+pub fn encode(values: &[u16; 256], width: u8, out: &mut [u8], offset: usize) -> bool;
+
+/// Unpack 256 unreduced values. A public-key reader can validate each
+/// 12-bit coefficient against its field modulus before admitting the key.
+pub fn decode(data: &[u8], offset: usize, width: u8, out: &mut [u16; 256]) -> bool;
+
+/// FIPS 203 ByteDecode at d=12 into the field of order 3329. This field
+/// operation reduces all 12-bit representatives, including 3329 through 4095.
+pub fn decode12_mod_q(data: &[u8], offset: usize, out: &mut [u16; 256]) -> bool;

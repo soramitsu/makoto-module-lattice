@@ -1,0 +1,123 @@
+fn fits(offset: usize, width: u8, capacity: usize) -> bool {
+    width > 0 && width <= 16 && offset <= capacity && 32 * width as usize <= capacity - offset
+}
+
+pub fn encode(values: &[u16; 256], width: u8, out: &mut [u8], offset: usize) -> bool {
+    if !fits(offset, width, out.len()) {
+        return false;
+    }
+    let mut all: u16 = 0;
+    let mut i: usize = 0;
+    while i < 256
+        decreases 256 - i
+    {
+        all |= values[i];
+        i += 1;
+    }
+    if all as u32 >= (1u32 << (width as u32)) {
+        return false;
+    }
+    let mut bits: u32 = 0;
+    let mut buffer: u32 = 0;
+    let mut pos = offset;
+    i = 0;
+    while i < 256
+        decreases 256 - i
+    {
+        buffer |= (values[i] as u32) << bits;
+        bits += width as u32;
+        // At most 7 saved bits + 16 new bits can be present.
+        while bits >= 8
+            decreases bits
+        {
+            out[pos] = (buffer & 255) as u8;
+            pos += 1;
+            buffer >>= 8;
+            bits -= 8;
+        }
+        i += 1;
+    }
+    true
+}
+
+pub fn decode(data: &[u8], offset: usize, width: u8, out: &mut [u16; 256]) -> bool {
+    if !fits(offset, width, data.len()) {
+        return false;
+    }
+    let count = width as u32;
+    let mask = (1u32 << count) - 1;
+    let mut bits: u32 = 0;
+    let mut buffer: u32 = 0;
+    let mut pos = offset;
+    let mut i: usize = 0;
+    while i < 256
+        decreases 256 - i
+    {
+        if bits < count {
+            buffer |= (data[pos] as u32) << bits;
+            pos += 1;
+            bits += 8;
+        }
+        if bits < count {
+            buffer |= (data[pos] as u32) << bits;
+            pos += 1;
+            bits += 8;
+        }
+        out[i] = (buffer & mask) as u16;
+        buffer >>= count;
+        bits -= count;
+        i += 1;
+    }
+    true
+}
+
+pub fn decode12_mod_q(data: &[u8], offset: usize, out: &mut [u16; 256]) -> bool {
+    let ok = decode(&data, offset, 12, &mut out);
+    if !ok {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < 256
+        decreases 256 - i
+    {
+        // A 12-bit value needs at most one subtraction. The high bit of
+        // the wrapping difference detects underflow.
+        let diff = out[i] -% 3329u16;
+        out[i] = diff +% ((0u16 -% (diff >> 15)) & 3329u16);
+        i += 1;
+    }
+    true
+}
+
+#[test]
+fn bit_order_offset_and_atomic_refusal() {
+    let mut values = [0u16; 256];
+    values[0] = 1;
+    values[1] = 2;
+    let mut bytes = [151u8; 98];
+    let packed = encode(&values, 3, &mut bytes, 1);
+    assert packed && bytes[0] == 151 && bytes[1] == 17 && bytes[97] == 151;
+    let mut read = [0u16; 256];
+    let parsed = decode(&bytes, 1, 3, &mut read);
+    assert parsed && read == values;
+    values[255] = 8;
+    let before = bytes;
+    let rejected = encode(&values, 3, &mut bytes, 1);
+    let short = decode(&bytes, 3, 3, &mut read);
+    let width = decode(&bytes, 0, 0, &mut read);
+    assert !rejected && bytes == before && !short && !width && read[0] == 1;
+}
+
+#[test]
+fn canonical_residues_and_unreduced_bits() {
+    let mut values = [4095u16; 256];
+    values[0] = 3328;
+    values[1] = 3329;
+    let mut bytes = [0u8; 384];
+    let ok = encode(&values, 12, &mut bytes, 0);
+    let mut read = [0u16; 256];
+    let raw = decode(&bytes, 0, 12, &mut read);
+    assert ok && raw && read == values;
+    let reduced = decode12_mod_q(&bytes, 0, &mut read);
+    assert reduced && read[0] == 3328 && read[1] == 0 && read[255] == 766;
+}
